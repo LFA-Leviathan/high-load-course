@@ -23,6 +23,8 @@ interface PaymentExternalSystemAdapter {
 
     fun price(): Int
 
+    fun rateLimitPerSec(): Int
+
     fun isEnabled(): Boolean
 }
 
