@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import ru.quipy.common.utils.*
+import ru.quipy.payments.logic.PaymentExternalSystemAdapter
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 
@@ -38,21 +39,33 @@ class IngressRateLimiterConfig {
     var burstCapacity: Int = 0
 
     @Bean
-    fun ingressRateLimiter(meterRegistry: MeterRegistry): IngressRateLimiter {
+    fun ingressRateLimiter(
+        meterRegistry: MeterRegistry,
+        accounts: List<PaymentExternalSystemAdapter>,
+    ): IngressRateLimiter {
         if (!ingressRateLimiterEnabled) {
             logger.warn("Ingress rate limiter is disabled: all incoming payment requests are admitted")
             return IngressRateLimiter(shortDeadlineDelegate = null, meterRegistry = meterRegistry)
         }
 
-        val shortLimiter = createLimiter(bucketSize)
-        val longLimiter = createLimiter(longBucketSize)
+        val account = accounts.filter { it.isEnabled() }.singleOrNull()
+        if (account != null) {
+            rate = account.rateLimitPerSec()
+        } else if (accounts.isNotEmpty()) {
+            logger.warn(
+                "Ingress rate left at {} rps: {} enabled accounts, expected one",
+                rate, accounts.count { it.isEnabled() }
+            )
+        }
+
+        val limiter = createLimiter(longBucketSize)
         logger.warn(
-            "Ingress rate limiter enabled: type={}, rate={} rps, window={}s, bucket(short deadline)={}, bucket(long deadline)={}",
-            rateLimiterType, rate, windowSeconds, bucketSize, longBucketSize
+            "Ingress rate limiter enabled: type={}, rate={} rps, window={}s, bucket={}, account={}",
+            rateLimiterType, rate, windowSeconds, longBucketSize, account?.name() ?: "property"
         )
         return IngressRateLimiter(
-            shortDeadlineDelegate = shortLimiter,
-            longDeadlineDelegate = longLimiter,
+            shortDeadlineDelegate = limiter,
+            longDeadlineDelegate = limiter,
             meterRegistry = meterRegistry,
         )
     }

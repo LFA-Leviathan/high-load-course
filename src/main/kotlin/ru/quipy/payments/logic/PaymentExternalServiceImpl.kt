@@ -402,6 +402,8 @@ class PaymentExternalSystemAdapterImpl(
 
     override fun price() = properties.price
 
+    override fun rateLimitPerSec() = properties.rateLimitPerSec
+
     override fun isEnabled() = properties.enabled
 
     override fun name() = properties.accountName
