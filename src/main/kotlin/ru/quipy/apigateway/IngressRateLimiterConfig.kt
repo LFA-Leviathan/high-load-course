@@ -58,8 +58,6 @@ class IngressRateLimiterConfig {
             )
         }
 
-        // Один экземпляр на оба дедлайна: два лимитера по rate сложились бы в 2·rate.
-        // Ведро — длинное: при rate 120 короткое (11) держит только ~80 мс, и пачка 100 rps не проходит.
         val limiter = createLimiter(longBucketSize)
         logger.warn(
             "Ingress rate limiter enabled: type={}, rate={} rps, window={}s, bucket={}, account={}",
