@@ -27,18 +27,35 @@ class LeakingBucketRateLimiter(
     /** Теоретическое время следующего допуска (TAT в GCRA). */
     private var theoreticalArrivalNanos: Long = System.nanoTime()
 
-    override fun tick(): Boolean = synchronized(lock) {
+    override fun tick(): Boolean = tryAcquireOrWaitMs() == 0L
+
+    fun tryAcquireOrWaitMs(): Long = synchronized(lock) {
         val now = System.nanoTime()
-        // Бакет пуст: допуск возможен, только если с прошлого допуска прошло достаточно времени.
-        if (theoreticalArrivalNanos - now > burstToleranceNanos) {
-            return false
+        val waitNanos = (theoreticalArrivalNanos - burstToleranceNanos) - now
+        if (waitNanos > 0L) {
+            // Бакет пуст: сообщаем точное время до следующего слота вместо фиксированной пробы.
+            ((waitNanos + NANOS_PER_MILLI - 1L) / NANOS_PER_MILLI).coerceAtLeast(1L)
+        } else {
+            theoreticalArrivalNanos = maxOf(theoreticalArrivalNanos, now) + intervalNanos
+            0L
         }
-        theoreticalArrivalNanos = maxOf(theoreticalArrivalNanos, now) + intervalNanos
-        return true
+    }
+
+    /**
+     * Бронирует ближайший слот и возвращает задержку в мс до отправки (`0` — можно сразу)
+     */
+    fun reserveDelayMs(): Long = synchronized(lock) {
+        val now = System.nanoTime()
+        val slotNanos = maxOf(theoreticalArrivalNanos, now - burstToleranceNanos)
+        theoreticalArrivalNanos = slotNanos + intervalNanos
+        val waitNanos = slotNanos - now
+        if (waitNanos <= 0L) 0L else (waitNanos + NANOS_PER_MILLI - 1L) / NANOS_PER_MILLI
     }
 
     companion object {
         private val logger: Logger = LoggerFactory.getLogger(LeakingBucketRateLimiter::class.java)
+
+        private const val NANOS_PER_MILLI = 1_000_000L
 
         /**
          * Человекочитаемое описание конфигурации для лога старта.

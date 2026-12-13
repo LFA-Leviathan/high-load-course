@@ -10,14 +10,15 @@ import java.time.Duration
 import java.util.concurrent.Executors
 import java.util.concurrent.PriorityBlockingQueue
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
+import java.util.concurrent.locks.LockSupport
 
 class SlidingWindowRateLimiter(
     private val rate: Long,
     private val window: Duration,
 ) : RateLimiter {
-    private val rateLimiterScope = CoroutineScope(Executors.newSingleThreadExecutor().asCoroutineDispatcher())
+    private val rateLimiterScope = CoroutineScope(
+        Executors.newSingleThreadExecutor(NamedThreadFactory("rate-limiter-release")).asCoroutineDispatcher()
+    )
 
     private val sum = AtomicLong(0)
     private val queue = PriorityBlockingQueue<Measure>(10_000)
@@ -33,9 +34,14 @@ class SlidingWindowRateLimiter(
         }
     }
 
+    /**
+     * Блокирующее ожидание слота с адаптивной паузой (1 мкс -> 5 мс) вместо фиксированного сна.
+     */
     fun tickBlocking() {
+        var backoffNanos = 1_000L
         while (!tick()) {
-            Thread.sleep(10)
+            LockSupport.parkNanos(backoffNanos)
+            backoffNanos = (backoffNanos * 2).coerceAtMost(MAX_BLOCKING_BACKOFF_NANOS)
         }
     }
 
@@ -66,5 +72,8 @@ class SlidingWindowRateLimiter(
     }.invokeOnCompletion { th -> if (th != null) logger.error("Rate limiter release job completed", th) }
     companion object {
         private val logger: Logger = LoggerFactory.getLogger(SlidingWindowRateLimiter::class.java)
+
+        /** Верхняя граница паузы в [tickBlocking]: 5 мс. */
+        private const val MAX_BLOCKING_BACKOFF_NANOS = 5_000_000L
     }
 }

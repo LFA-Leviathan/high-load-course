@@ -3,9 +3,22 @@
     <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
     <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
 
+    <!--
+        Синхронный CONSOLE на 1000 rps превращается в узкое место: запись в stdout идёт
+        под локом, а магазин пишет строку на каждый платёж. AsyncAppender разрывает эту
+        связь, а neverBlock=true не даёт логированию тормозить обработку платежа.
+    -->
+    <appender name="ASYNC_CONSOLE" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>8192</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <neverBlock>true</neverBlock>
+        <includeCallerData>false</includeCallerData>
+        <appender-ref ref="CONSOLE"/>
+    </appender>
+
     <logger name="ru.quipy" level="INFO"/>
 
     <root level="INFO">
-        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="ASYNC_CONSOLE"/>
     </root>
 </configuration>
