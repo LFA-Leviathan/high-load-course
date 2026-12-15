@@ -41,17 +41,6 @@ class LeakingBucketRateLimiter(
         }
     }
 
-    /**
-     * Бронирует ближайший слот и возвращает задержку в мс до отправки (`0` — можно сразу)
-     */
-    fun reserveDelayMs(): Long = synchronized(lock) {
-        val now = System.nanoTime()
-        val slotNanos = maxOf(theoreticalArrivalNanos, now - burstToleranceNanos)
-        theoreticalArrivalNanos = slotNanos + intervalNanos
-        val waitNanos = slotNanos - now
-        if (waitNanos <= 0L) 0L else (waitNanos + NANOS_PER_MILLI - 1L) / NANOS_PER_MILLI
-    }
-
     companion object {
         private val logger: Logger = LoggerFactory.getLogger(LeakingBucketRateLimiter::class.java)
 
