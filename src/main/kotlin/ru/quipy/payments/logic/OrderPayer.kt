@@ -22,9 +22,9 @@ class OrderPayer(private val meterRegistry: MeterRegistry) {
     companion object {
         val logger: Logger = LoggerFactory.getLogger(OrderPayer::class.java)
 
-        private const val THREADS = 64
+        private const val THREADS = 128
 
-        private const val QUEUE_CAPACITY = 64
+        private const val QUEUE_CAPACITY = 50_000
     }
 
     @Autowired

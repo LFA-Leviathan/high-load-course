@@ -33,17 +33,15 @@ class PaymentAccountsConfig {
     @Value("\${payment.token}")
     lateinit var token: String
 
-    @Value("\${payment.expected-processing-time-ms}")
+    @Value("\${payment.expected-processing-time-ms:0}")
     var expectedProcessingTimeMs: Long = 0L
 
-    @Value("\${payment.retry.max-attempts}")
-    var maxAttempts: Int = 4
 
-    @Value("\${payment.retry.attempt-timeout-ms}")
-    var attemptTimeoutMs: Long = 1250L
+    @Value("\${payment.retry.max-attempts:5}")
+    var maxAttempts: Int = 5
 
-    @Value("\${payment.retry.backoff-ms:100}")
-    var retryBackoffMs: Long = 100L
+    @Value("\${payment.retry.backoff-ms:200}")
+    var retryBackoffMs: Long = 200L
 
     @Value("#{'\${payment.accounts}'.split(',')}")
     lateinit var allowedAccounts: List<String>
@@ -70,15 +68,14 @@ class PaymentAccountsConfig {
             .onEach(::println)
             .map {
                 PaymentExternalSystemAdapterImpl(
-                    it,
-                    paymentService,
-                    paymentProviderHostPort,
-                    token,
-                    meterRegistry,
-                    expectedProcessingTimeMs,
-                    maxAttempts,
-                    retryBackoffMs,
-                    attemptTimeoutMs,
+                    properties = it,
+                    paymentESService = paymentService,
+                    paymentProviderHostPort = paymentProviderHostPort,
+                    token = token,
+                    meterRegistry = meterRegistry,
+                    expectedProcessingTimeMs = expectedProcessingTimeMs,
+                    maxAttempts = maxAttempts,
+                    retryBackoffMs = retryBackoffMs,
                 )
             }
     }

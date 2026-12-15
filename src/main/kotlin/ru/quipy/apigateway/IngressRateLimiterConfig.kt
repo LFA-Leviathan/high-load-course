@@ -1,5 +1,6 @@
 package ru.quipy.apigateway
 
+import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
@@ -9,13 +10,19 @@ import ru.quipy.common.utils.*
 import ru.quipy.payments.logic.PaymentExternalSystemAdapter
 import java.time.Duration
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 @Configuration
 class IngressRateLimiterConfig {
 
     companion object {
         private val logger = LoggerFactory.getLogger(IngressRateLimiterConfig::class.java)
+
+        private const val LIMITER_WINDOW_SECONDS = 1L
     }
+
+    private val rateGauge = AtomicLong(0L)
+    private val capacityGauge = AtomicLong(0L)
 
     @Value("\${ingress.rate-limiter.enabled}")
     var ingressRateLimiterEnabled: Boolean = false
@@ -26,14 +33,15 @@ class IngressRateLimiterConfig {
     @Value("\${ingress.rate-limiter.rate}")
     var rate: Int = 0
 
-    @Value("\${ingress.rate-limiter.window-seconds}")
-    var windowSeconds: Long = 0L
+    @Value("\${ingress.rate-limiter.window-seconds:1}")
+    var configuredWindowSeconds: Long = 1L
+    private val windowSeconds: Long = LIMITER_WINDOW_SECONDS
 
     @Value("\${ingress.rate-limiter.bucket-size}")
     var bucketSize: Int = 0
 
-    @Value("\${ingress.rate-limiter.long-bucket-size:256}")
-    var longBucketSize: Int = 256
+    @Value("\${ingress.rate-limiter.long-bucket-size:1024}")
+    var longBucketSize: Int = 1024
 
     @Value("\${ingress.rate-limiter.burst-capacity}")
     var burstCapacity: Int = 0
@@ -58,10 +66,27 @@ class IngressRateLimiterConfig {
             )
         }
 
-        val limiter = createLimiter(longBucketSize)
+        if (configuredWindowSeconds != LIMITER_WINDOW_SECONDS) {
+            logger.warn(
+                "ingress.rate-limiter.window-seconds={} ignored: window is fixed to {} s, " +
+                    "otherwise the effective rate is divided by {}",
+                configuredWindowSeconds, LIMITER_WINDOW_SECONDS, configuredWindowSeconds,
+            )
+        }
+
+        val configuredBucket = longBucketSize
+        val limiter = createLimiter(configuredBucket)
+
+        rateGauge.set(rate.toLong())
+        capacityGauge.set(configuredBucket.toLong())
+        Gauge.builder("ingress_rate_limiter_rate", rateGauge) { it.get().toDouble() }
+            .register(meterRegistry)
+        Gauge.builder("ingress_rate_limiter_capacity", capacityGauge) { it.get().toDouble() }
+            .register(meterRegistry)
+
         logger.warn(
             "Ingress rate limiter enabled: type={}, rate={} rps, window={}s, bucket={}, account={}",
-            rateLimiterType, rate, windowSeconds, longBucketSize, account?.name() ?: "property"
+            rateLimiterType, rate, windowSeconds, configuredBucket, account?.name() ?: "property"
         )
         return IngressRateLimiter(
             shortDeadlineDelegate = limiter,
