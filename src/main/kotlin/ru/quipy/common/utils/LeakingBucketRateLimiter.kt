@@ -33,7 +33,6 @@ class LeakingBucketRateLimiter(
         val now = System.nanoTime()
         val waitNanos = (theoreticalArrivalNanos - burstToleranceNanos) - now
         if (waitNanos > 0L) {
-            // Бакет пуст: сообщаем точное время до следующего слота вместо фиксированной пробы.
             ((waitNanos + NANOS_PER_MILLI - 1L) / NANOS_PER_MILLI).coerceAtLeast(1L)
         } else {
             theoreticalArrivalNanos = maxOf(theoreticalArrivalNanos, now) + intervalNanos

@@ -34,9 +34,6 @@ class SlidingWindowRateLimiter(
         }
     }
 
-    /**
-     * Блокирующее ожидание слота с адаптивной паузой (1 мкс -> 5 мс) вместо фиксированного сна.
-     */
     fun tickBlocking() {
         var backoffNanos = 1_000L
         while (!tick()) {
@@ -73,7 +70,6 @@ class SlidingWindowRateLimiter(
     companion object {
         private val logger: Logger = LoggerFactory.getLogger(SlidingWindowRateLimiter::class.java)
 
-        /** Верхняя граница паузы в [tickBlocking]: 5 мс. */
         private const val MAX_BLOCKING_BACKOFF_NANOS = 5_000_000L
     }
 }
